@@ -36,4 +36,40 @@ Minify = true
 Sourcemap = false
 Target = "node20"
 
+[function_build_definitions.0528ee5c-a2ae-427a-bf2d-54f480a32790]
+codeuri = "D:\\Kanha Folder\\Projects\\Amazon AWS hackathon\\aws-project\\backend\\functions\\claimBundle"
+runtime = "nodejs20.x"
+architecture = "x86_64"
+handler = "app.handler"
+manifest_hash = ""
+packagetype = "Zip"
+functions = ["ClaimBundleFunction"]
+
+[function_build_definitions.0528ee5c-a2ae-427a-bf2d-54f480a32790.metadata]
+BuildMethod = "esbuild"
+
+[function_build_definitions.0528ee5c-a2ae-427a-bf2d-54f480a32790.metadata.BuildProperties]
+EntryPoints = ["app.ts"]
+Minify = true
+Sourcemap = false
+Target = "node20"
+
+[function_build_definitions.80d0847c-1d2d-4ca8-9bc6-b317343face0]
+codeuri = "D:\\Kanha Folder\\Projects\\Amazon AWS hackathon\\aws-project\\backend\\functions\\deliverBundle"
+runtime = "nodejs20.x"
+architecture = "x86_64"
+handler = "app.handler"
+manifest_hash = ""
+packagetype = "Zip"
+functions = ["DeliverBundleFunction"]
+
+[function_build_definitions.80d0847c-1d2d-4ca8-9bc6-b317343face0.metadata]
+BuildMethod = "esbuild"
+
+[function_build_definitions.80d0847c-1d2d-4ca8-9bc6-b317343face0.metadata.BuildProperties]
+EntryPoints = ["app.ts"]
+Minify = true
+Sourcemap = false
+Target = "node20"
+
 [layer_build_definitions]

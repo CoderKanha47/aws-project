@@ -99,6 +99,64 @@ Resources:
         Sourcemap: false
         Target: node20
 
+  ClaimBundleFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/claimBundle/
+      Handler: app.handler
+      Runtime: nodejs20.x
+      Description: Claims an OPEN bundle atomically via conditional update (TypeScript)
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref BlanketRunTable
+      Events:
+        ClaimBundle:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunApi
+            Path: /bundles/{id}/claim
+            Method: POST
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref BlanketRunTable
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints:
+          - app.ts
+        Minify: true
+        Sourcemap: false
+        Target: node20
+
+  DeliverBundleFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/deliverBundle/
+      Handler: app.handler
+      Runtime: nodejs20.x
+      Description: Marks a CLAIMED bundle delivered by its claimer (TypeScript)
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref BlanketRunTable
+      Events:
+        DeliverBundle:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunApi
+            Path: /bundles/{id}/deliver
+            Method: POST
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref BlanketRunTable
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints:
+          - app.ts
+        Minify: true
+        Sourcemap: false
+        Target: node20
+
   FrontendBucket:
     Type: AWS::S3::Bucket
     Properties:
