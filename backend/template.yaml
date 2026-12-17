@@ -46,8 +46,8 @@ Resources:
     Properties:
       CodeUri: functions/createBundle/
       Handler: app.handler
-      Runtime: python3.12
-      Description: Creates an OPEN blanket bundle
+      Runtime: nodejs20.x
+      Description: Creates an OPEN blanket bundle (TypeScript)
       Environment:
         Variables:
           TABLE_NAME: !Ref BlanketRunTable
@@ -61,6 +61,43 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref BlanketRunTable
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints:
+          - app.ts
+        Minify: true
+        Sourcemap: false
+        Target: node20
+
+  ListBundlesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/listBundles/
+      Handler: app.handler
+      Runtime: nodejs20.x
+      Description: Lists blanket bundles by status via GSI (TypeScript)
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref BlanketRunTable
+      Events:
+        ListBundles:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunApi
+            Path: /bundles
+            Method: GET
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref BlanketRunTable
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints:
+          - app.ts
+        Minify: true
+        Sourcemap: false
+        Target: node20
 
 Outputs:
   TableName:
