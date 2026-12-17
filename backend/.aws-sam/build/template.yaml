@@ -1,0 +1,80 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Blanket Run backend - DynamoDB table and createBundle API (Task 1 + 2)
+Resources:
+  BlanketRunTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: BlanketRunTable
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+      - AttributeName: id
+        AttributeType: S
+      - AttributeName: status
+        AttributeType: S
+      - AttributeName: createdAt
+        AttributeType: S
+      KeySchema:
+      - AttributeName: id
+        KeyType: HASH
+      GlobalSecondaryIndexes:
+      - IndexName: StatusCreatedAtIndex
+        KeySchema:
+        - AttributeName: status
+          KeyType: HASH
+        - AttributeName: createdAt
+          KeyType: RANGE
+        Projection:
+          ProjectionType: ALL
+  BlanketRunApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+        - '*'
+        AllowHeaders:
+        - content-type
+        AllowMethods:
+        - GET
+        - POST
+        - OPTIONS
+  CreateBundleFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: CreateBundleFunction
+      Handler: app.handler
+      Runtime: python3.12
+      Description: Creates an OPEN blanket bundle
+      Environment:
+        Variables:
+          TABLE_NAME:
+            Ref: BlanketRunTable
+      Events:
+        CreateBundle:
+          Type: HttpApi
+          Properties:
+            ApiId:
+              Ref: BlanketRunApi
+            Path: /bundles
+            Method: POST
+      Policies:
+      - DynamoDBCrudPolicy:
+          TableName:
+            Ref: BlanketRunTable
+    Metadata:
+      SamResourceId: CreateBundleFunction
+Outputs:
+  TableName:
+    Description: Blanket Run table name
+    Value:
+      Ref: BlanketRunTable
+  TableArn:
+    Description: Blanket Run table ARN
+    Value:
+      Fn::GetAtt:
+      - BlanketRunTable
+      - Arn
+  ApiUrl:
+    Description: Base URL of the Blanket Run HTTP API
+    Value:
+      Fn::Sub: https://${BlanketRunApi}.execute-api.${AWS::Region}.amazonaws.com

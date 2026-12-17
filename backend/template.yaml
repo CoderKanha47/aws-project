@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Blanket Run backend - DynamoDB table (Task 1)
+Description: Blanket Run backend - DynamoDB table and createBundle API (Task 1 + 2)
 
 Resources:
   BlanketRunTable:
@@ -28,6 +28,40 @@ Resources:
           Projection:
             ProjectionType: ALL
 
+  BlanketRunApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowHeaders:
+          - content-type
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+
+  CreateBundleFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/createBundle/
+      Handler: app.handler
+      Runtime: python3.12
+      Description: Creates an OPEN blanket bundle
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref BlanketRunTable
+      Events:
+        CreateBundle:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunApi
+            Path: /bundles
+            Method: POST
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref BlanketRunTable
+
 Outputs:
   TableName:
     Description: Blanket Run table name
@@ -35,3 +69,6 @@ Outputs:
   TableArn:
     Description: Blanket Run table ARN
     Value: !GetAtt BlanketRunTable.Arn
+  ApiUrl:
+    Description: Base URL of the Blanket Run HTTP API
+    Value: !Sub https://${BlanketRunApi}.execute-api.${AWS::Region}.amazonaws.com

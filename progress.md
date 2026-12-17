@@ -35,3 +35,11 @@
 - Proof / error: `aws cloudformation deploy --template-file backend\template.yaml --stack-name blanket-run --region ap-south-1` -> "Successfully created/updated stack - blanket-run". `aws dynamodb describe-table --table-name BlanketRunTable` -> TableStatus ACTIVE, GSI StatusCreatedAtIndex keys [status HASH, createdAt RANGE].
 - Files changed: backend/template.yaml
 - Next: Task 2 - createBundle Lambda and POST /bundles endpoint.
+
+### [Thu Dec 17 2026 09:52] [Builder / MiMo] Step: Task 2 - createBundle Lambda and POST /bundles
+- Objective: Implement the createBundle Lambda and POST /bundles HTTP API endpoint, deploy with sam build + sam deploy to stack `blanket-run` (ap-south-1), and verify 201 (valid) / 400 (invalid).
+- Done: Added backend/functions/createBundle/app.py (JSON validation, uuid id, status OPEN, UTC createdAt, put_item), added BlanketRunApi (HTTP API with CORS) and CreateBundleFunction (python3.12, DynamoDBCrudPolicy) to backend/template.yaml, added ApiUrl output. Ran `sam build` then `sam deploy`. API URL: https://cxeaeieyd5.execute-api.ap-south-1.amazonaws.com
+- Result: PASS
+- Proof / error: `sam build` -> "Build Succeeded". `sam deploy --stack-name blanket-run --region ap-south-1 --resolve-s3 --capabilities CAPABILITY_IAM --no-confirm-changeset` -> "Successfully created/updated stack - blanket-run". Valid POST /bundles {"shelterName":"Sunrise Shelter","area":"Downtown","description":"5 blankets needed"} -> HTTP 201 + bundle id dd3a1838-2d90-445f-bc88-67e1e439ea1b, status OPEN. Invalid POST /bundles {"shelterName":"","area":"Downtown"} -> HTTP 400 {"error": "Invalid input: 'shelterName' is required and must be a non-empty string"}. `aws dynamodb scan` confirms the OPEN item persisted. (First inline curl attempt returned a spurious 400 because PowerShell mangled the JSON quotes; retested with -d @file.)
+- Files changed: backend/functions/createBundle/app.py, backend/template.yaml
+- Next: Task 3 - listBundles Lambda with status filter via GSI.
