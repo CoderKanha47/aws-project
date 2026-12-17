@@ -59,3 +59,19 @@
 - Proof / error: `sam build` -> "Build Succeeded" for both functions. `sam deploy ...` -> "Successfully created/updated stack - blanket-run" (ListBundlesFunction + permission created). `GET /bundles?status=OPEN` -> HTTP 200 with 2 items: dd3a1838-2d90-445f-bc88-67e1e439ea1b (from Task 2) and 028798ba-395d-4c18-b6c9-9a0c49f67409 (from Task 2b), both status OPEN, ordered by createdAt. `GET /bundles?status=DELIVERED` -> HTTP 200 []. `GET /bundles?status=BOGUS` -> HTTP 400 {"error": "Invalid input: 'status' must be one of OPEN, CLAIMED, DELIVERED"}.
 - Files changed: backend/functions/listBundles/app.ts, backend/functions/listBundles/package.json, backend/template.yaml
 - Next: Task 4 - claimBundle Lambda with atomic conditional update (two concurrent requests, one must 409).
+
+### [Thu Dec 17 2026 10:59] [Builder / MiMo] Step: Task 7a - Minimal Next.js frontend in frontend/
+- Objective: Create a minimal Next.js TypeScript App Router app in frontend/ with one page listing OPEN bundles from the deployed API via NEXT_PUBLIC_API_URL, and verify the production build passes.
+- Done: Wrote frontend/package.json (next 16.5.2, react 19), tsconfig.json, next.config.ts, .gitignore, .env (NEXT_PUBLIC_API_URL=https://cxeaeieyd5.execute-api.ap-south-1.amazonaws.com — public URL, not a secret), app/layout.tsx, app/page.tsx (client component: fetch + loading/error/empty states, plain list, no styling), services/api.ts (fetchOpenBundles → GET {API_URL}/bundles?status=OPEN). Ran npm install + npm run build in frontend/.
+- Result: PASS
+- Proof / error: `npm install` -> added 28 packages, 0 vulnerabilities. `npm run build` -> "✓ Compiled successfully", TypeScript passed, "Generating static pages (3/3)", route "/" built (Next.js 16.5.2 Turbopack, Environments: .env). No errors.
+- Files changed: frontend/package.json, frontend/tsconfig.json, frontend/next.config.ts, frontend/.gitignore, frontend/.env, frontend/app/layout.tsx, frontend/app/page.tsx, frontend/services/api.ts
+- Next: Task 4 (backend claimBundle) per architecture order; frontend deployed after repo push (Amplify console steps delivered to Master Architect).
+
+### [Thu Dec 17 2026 11:15] [Builder / MiMo] Step: Task 7b - Static export + root amplify.yml for Amplify Hosting
+- Objective: Switch frontend to `output: 'export'`, rebuild and confirm frontend/out exists, add repo-root amplify.yml (appRoot frontend, baseDirectory out), ensure frontend/package-lock.json is not git-ignored.
+- Done: Set `output: "export"` in frontend/next.config.ts, ran `npm run build` (static export succeeded), created amplify.yml at repo root with appRoot `frontend`, preBuild `npm ci`, build `npm run build`, artifacts.baseDirectory `out`. Verified lock file not ignored (only .gitignore in repo is frontend/.gitignore, which contains no lock-file pattern).
+- Result: PASS
+- Proof / error: `npm run build` -> "✓ Compiled successfully", routes `/` and `/_not-found` static; `Test-Path out` -> True (out contains index.html, 404.html, _next/). `git check-ignore -v frontend/package-lock.json` -> no output, exit 1 = not ignored; `Test-Path frontend\package-lock.json` -> True.
+- Files changed: frontend/next.config.ts, amplify.yml (new)
+- Next: Push repo, then Amplify console (New app → monorepo path `frontend` → env var NEXT_PUBLIC_API_URL → Save and deploy); backend Task 4 claimBundle.
