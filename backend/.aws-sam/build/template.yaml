@@ -102,6 +102,38 @@ Resources:
         Sourcemap: false
         Target: node20
       SamResourceId: ListBundlesFunction
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+        - ServerSideEncryptionByDefault:
+            SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+        - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: false
+        RestrictPublicBuckets: false
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: 404.html
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket:
+        Ref: FrontendBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+        - Sid: PublicReadGetObject
+          Effect: Allow
+          Principal: '*'
+          Action: s3:GetObject
+          Resource:
+            Fn::Sub: ${FrontendBucket.Arn}/*
 Outputs:
   TableName:
     Description: Blanket Run table name
@@ -117,3 +149,13 @@ Outputs:
     Description: Base URL of the Blanket Run HTTP API
     Value:
       Fn::Sub: https://${BlanketRunApi}.execute-api.${AWS::Region}.amazonaws.com
+  FrontendBucketName:
+    Description: S3 bucket hosting the static frontend export (website hosting)
+    Value:
+      Ref: FrontendBucket
+  SiteUrl:
+    Description: Public S3 website URL of the frontend
+    Value:
+      Fn::GetAtt:
+      - FrontendBucket
+      - WebsiteURL

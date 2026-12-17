@@ -45,11 +45,11 @@
 
 ## 4. AWS Services (Free Tier Optimized)
 
-- **Frontend Hosting**: **AWS Amplify Hosting** (for Next.js App Router).
+- **Frontend Hosting**: **Amazon S3 static website hosting** (public read, static export from `frontend/out`).
 - **Compute**: **AWS Lambda** (API handlers).
 - **API**: **Amazon API Gateway** (HTTP API) with CORS enabled.
 - **Database**: **Amazon DynamoDB** (On-demand capacity).
-- **Infrastructure as Code**: **AWS SAM** (Backend resources).
+- **Infrastructure as Code**: **AWS SAM** (backend + S3 frontend hosting resources).
 
 ## 5. Folder Structure
 

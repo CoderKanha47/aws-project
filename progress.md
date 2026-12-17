@@ -4,7 +4,7 @@
 - Objective: Help winter donation volunteers deliver blanket bundles to shelters, with no bundle claimed twice.
 - Must-have feature: shelter posts a need, volunteer sees open bundles, claims one (atomic), marks it delivered.
 - Cut list: passwords/login (name entry only), maps, chat, notifications, payments.
-- Stack: Next.js + TypeScript on Amplify, API Gateway, Lambda, DynamoDB, SAM. Region ap-south-1.
+- Stack: Next.js + TypeScript (static export) hosted on S3 static website, API Gateway, Lambda, DynamoDB, SAM. Region ap-south-1.
 - Current role: Builder
 
 ## Decisions (Master Architect)
@@ -75,3 +75,19 @@
 - Proof / error: `npm run build` -> "✓ Compiled successfully", routes `/` and `/_not-found` static; `Test-Path out` -> True (out contains index.html, 404.html, _next/). `git check-ignore -v frontend/package-lock.json` -> no output, exit 1 = not ignored; `Test-Path frontend\package-lock.json` -> True.
 - Files changed: frontend/next.config.ts, amplify.yml (new)
 - Next: Push repo, then Amplify console (New app → monorepo path `frontend` → env var NEXT_PUBLIC_API_URL → Save and deploy); backend Task 4 claimBundle.
+
+### [Thu Dec 17 2026 11:38] [Builder / MiMo] Step: Task 7c - Host frontend/out on S3 + CloudFront OAC (BLOCKED by AWS account gate)
+- Objective: Add private S3 bucket + CloudFront with Origin Access Control to stack blanket-run (ap-south-1), rebuild frontend with NEXT_PUBLIC_API_URL set, sync out/ to the bucket, invalidate CloudFront, test the URL, update only the ARCHITECTURE.md hosting line, remove amplify.yml.
+- Done: Added FrontendBucket (private, SSE-S3, BucketOwnerEnforced, full public-access block), FrontendOAC (sigv4/always), FrontendDistribution (index.html root, http2and3, PriceClass_100, managed CachingOptimized cache policy, 403/404 -> /404.html), FrontendBucketPolicy (s3:GetObject for cloudfront.amazonaws.com conditioned on the distribution ARN), plus FrontendBucketName/CloudFrontDistributionId/SiteUrl outputs in backend/template.yaml. Rebuilt frontend with $env:NEXT_PUBLIC_API_URL set (sam build succeeded). Attempted sam deploy.
+- Result: BLOCKED
+- Proof / error: Frontend build: `npm run build` -> "✓ Compiled successfully"; URL confirmed inlined: Select-String 'cxeaeieyd5' matched frontend\out\_next\static\chunks\2_xxlq-wdbsk2.js. `sam build` -> "Build Succeeded". `sam deploy` -> FrontendBucket + FrontendOAC CREATE_COMPLETE, then FrontendDistribution CREATE_FAILED: "Access denied for operation 'AWS::CloudFront::Distribution: Your account must be verified before you can add new CloudFront resources. To verify your account, please contact AWS Support..." (CloudFront 403, account-level gate). Stack -> UPDATE_ROLLBACK_COMPLETE (bucket/OAC rolled back; stack is back to its pre-change state, verified via describe-stacks). Not retried: error is a deterministic account-verification requirement, not transient.
+- Files changed: backend/template.yaml (Frontend* resources + outputs added; NOT rolled back in the file), frontend/out (rebuilt with API URL inlined). NOT done: ARCHITECTURE.md untouched (would describe hosting that does not exist), amplify.yml kept (see Next).
+- Next: BLOCKED - Master Architect must choose: (a) request AWS account verification for CloudFront via AWS Support, then re-run sam deploy (template is ready); (b) fall back to a plain S3 static-website endpoint (no CloudFront); or (c) other hosting. WARNING: until resolved, any `sam deploy` of this template will fail at FrontendDistribution - temporarily remove the four Frontend* resources to deploy backend-only changes (e.g. Task 4).
+
+### [Thu Dec 17 2026 11:53] [Builder / MiMo] Step: Task 7d - S3 static website hosting (fallback chosen by Master Architect)
+- Objective: Remove CloudFront distribution + OAC from backend/template.yaml, configure the frontend bucket for static website hosting with public read (s3:GetObject only), deploy, sync frontend/out, test the website URL in ap-south-1, delete amplify.yml, update the hosting and stack lines in ARCHITECTURE.md and progress.md Current state, then log and stop.
+- Done: Rewrote FrontendBucket (WebsiteConfiguration index.html/404.html, BlockPublicPolicy/RestrictPublicBuckets false so the public policy is allowed, ACLs still blocked), replaced the CloudFront bucket policy with a public `Principal: '*'` / `s3:GetObject` policy, deleted FrontendOAC + FrontendDistribution resources and the CloudFrontDistributionId output, SiteUrl now `!GetAtt FrontendBucket.WebsiteURL`. Ran sam build + sam deploy, `aws s3 sync frontend/out s3://... --delete`, tested the website URL, deleted amplify.yml, updated ARCHITECTURE.md hosting line (S3 static website) and IaC line (SAM: backend + S3 hosting), and progress.md Current state stack line.
+- Result: PASS
+- Proof / error: `sam deploy` -> "Successfully created/updated stack - blanket-run in ap-south-1"; outputs: FrontendBucketName=blanket-run-frontendbucket-dkvuezpy5ihm, SiteUrl=http://blanket-run-frontendbucket-dkvuezpy5ihm.s3-website.ap-south-1.amazonaws.com. `aws s3 sync` -> 17 files uploaded (index.html, 404.html, _next/**). Test: root URL -> HTTP 200, body contains "Open bundles"; /no-such-page -> HTTP 404 (ErrorDocument working). Public read NOT blocked. `Test-Path amplify.yml` after delete -> False.
+- Files changed: backend/template.yaml, amplify.yml (deleted), ARCHITECTURE.md (hosting + IaC lines only), progress.md (Current state + this entry)
+- Next: Task 4 - claimBundle Lambda with atomic conditional update (two concurrent requests, one must 409).
