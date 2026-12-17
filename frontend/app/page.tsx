@@ -1,30 +1,325 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Bundle, fetchOpenBundles } from "@/services/api";
+import { useCallback, useEffect, useState } from "react";
+import {
+  ApiError,
+  Bundle,
+  BundleStatus,
+  claimBundle,
+  createBundle,
+  deliverBundle,
+  fetchBundles,
+} from "@/services/api";
+
+const TABS: { status: BundleStatus; label: string }[] = [
+  { status: "OPEN", label: "Open" },
+  { status: "CLAIMED", label: "Claimed" },
+  { status: "DELIVERED", label: "Delivered" },
+];
+
+const BADGE_CLASS: Record<BundleStatus, string> = {
+  OPEN: "badge badge-open",
+  CLAIMED: "badge badge-claimed",
+  DELIVERED: "badge badge-delivered",
+};
+
+interface Notice {
+  kind: "ok" | "error";
+  text: string;
+}
+
+function formatCreatedAt(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString(undefined, {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 export default function Home() {
+  const [tab, setTab] = useState<BundleStatus>("OPEN");
   const [bundles, setBundles] = useState<Bundle[]>([]);
-  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const [volunteerName, setVolunteerName] = useState("");
+  const [shelterName, setShelterName] = useState("");
+  const [area, setArea] = useState("");
+  const [description, setDescription] = useState("");
+  const [posting, setPosting] = useState(false);
+
+  const load = useCallback(async (status: BundleStatus) => {
+    setLoading(true);
+    setListError(null);
+    try {
+      setBundles(await fetchBundles(status));
+    } catch (err) {
+      setListError(err instanceof Error ? err.message : String(err));
+      setBundles([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    fetchOpenBundles()
-      .then((data) => setBundles(data))
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)))
-      .finally(() => setLoading(false));
+    const saved = window.localStorage.getItem("blanketRunVolunteer");
+    if (saved) setVolunteerName(saved);
   }, []);
+
+  useEffect(() => {
+    void load(tab);
+  }, [tab, load]);
+
+  function updateVolunteerName(value: string) {
+    setVolunteerName(value);
+    window.localStorage.setItem("blanketRunVolunteer", value);
+  }
+
+  async function handlePost(e: React.FormEvent) {
+    e.preventDefault();
+    if (!shelterName.trim() || !area.trim() || !description.trim()) {
+      setNotice({
+        kind: "error",
+        text: "Please fill in shelter name, area and description.",
+      });
+      return;
+    }
+    setPosting(true);
+    setNotice(null);
+    try {
+      await createBundle({
+        shelterName: shelterName.trim(),
+        area: area.trim(),
+        description: description.trim(),
+      });
+      setShelterName("");
+      setArea("");
+      setDescription("");
+      setNotice({ kind: "ok", text: "Your need is posted — volunteers can see it now." });
+      setTab("OPEN");
+      await load("OPEN");
+    } catch (err) {
+      setNotice({
+        kind: "error",
+        text: err instanceof ApiError ? err.message : "Could not post the need. Please try again.",
+      });
+    } finally {
+      setPosting(false);
+    }
+  }
+
+  function friendlyConflict(kind: "claim" | "deliver"): string {
+    return kind === "claim"
+      ? "Someone else claimed this bundle first — it is no longer open. The list below is up to date."
+      : "Only the volunteer who claimed this bundle can mark it delivered (or it is already delivered). The list below is up to date.";
+  }
+
+  async function handleClaim(bundle: Bundle) {
+    const name = volunteerName.trim();
+    if (!name) {
+      setNotice({ kind: "error", text: "Enter your volunteer name before claiming a bundle." });
+      return;
+    }
+    setBusyId(bundle.id);
+    setNotice(null);
+    try {
+      await claimBundle(bundle.id, name);
+      setNotice({ kind: "ok", text: `Claimed! Thanks ${name} — deliver it when the blankets are dropped off.` });
+      await load(tab);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setNotice({ kind: "error", text: friendlyConflict("claim") });
+        await load(tab);
+      } else {
+        setNotice({
+          kind: "error",
+          text: err instanceof Error ? err.message : "Claim failed. Please try again.",
+        });
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleDeliver(bundle: Bundle) {
+    const name = volunteerName.trim();
+    if (!name) {
+      setNotice({ kind: "error", text: "Enter your volunteer name before marking a bundle delivered." });
+      return;
+    }
+    setBusyId(bundle.id);
+    setNotice(null);
+    try {
+      await deliverBundle(bundle.id, name);
+      setNotice({ kind: "ok", text: "Delivered! The shelter has been notified of the drop-off." });
+      await load(tab);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setNotice({ kind: "error", text: friendlyConflict("deliver") });
+        await load(tab);
+      } else {
+        setNotice({
+          kind: "error",
+          text: err instanceof Error ? err.message : "Could not mark as delivered. Please try again.",
+        });
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   return (
     <main>
-      <h1>Open bundles</h1>
-      {loading && <p>Loading…</p>}
-      {error && <p>Error: {error}</p>}
-      {!loading && !error && bundles.length === 0 && <p>No open bundles.</p>}
-      <ul>
+      <header className="site-header">
+        <h1>Blanket Run</h1>
+        <p className="tagline">Winter warmth, one bundle at a time</p>
+      </header>
+
+      <section className="panel">
+        <h2>Your volunteer name</h2>
+        <div className="volunteer-row">
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="volunteer">Name used to claim and deliver</label>
+            <input
+              id="volunteer"
+              type="text"
+              placeholder="e.g. Asha"
+              value={volunteerName}
+              onChange={(e) => updateVolunteerName(e.target.value)}
+              autoComplete="name"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section className="panel">
+        <h2>Post a need</h2>
+        <form onSubmit={handlePost} className="form-clearfix" noValidate>
+          <div className="field">
+            <label htmlFor="shelter">Shelter name</label>
+            <input
+              id="shelter"
+              type="text"
+              placeholder="e.g. Sunrise Shelter"
+              value={shelterName}
+              onChange={(e) => setShelterName(e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="area">Delivery area</label>
+            <input
+              id="area"
+              type="text"
+              placeholder="e.g. Downtown"
+              value={area}
+              onChange={(e) => setArea(e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="description">What is needed?</label>
+            <textarea
+              id="description"
+              placeholder="e.g. 5 blankets needed for the night shelter"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </div>
+          <button className="btn-primary" type="submit" disabled={posting}>
+            {posting ? "Posting…" : "Post need"}
+          </button>
+        </form>
+        {notice && (
+          <p
+            className={`notice ${notice.kind === "ok" ? "notice-ok" : "notice-error"}`}
+            role="status"
+          >
+            {notice.text}
+          </p>
+        )}
+      </section>
+
+      <nav className="tabs" aria-label="Bundle status">
+        {TABS.map((t) => (
+          <button
+            key={t.status}
+            type="button"
+            className={`tab${tab === t.status ? " active" : ""}`}
+            aria-pressed={tab === t.status}
+            onClick={() => {
+              setNotice(null);
+              setTab(t.status);
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+
+      {loading && <p className="status-line">Loading bundles…</p>}
+      {listError && (
+        <p className="notice notice-error" role="alert">
+          Could not load bundles: {listError}
+        </p>
+      )}
+      {!loading && !listError && bundles.length === 0 && (
+        <div className="empty">
+          {tab === "OPEN"
+            ? "No open bundles right now. Post the first need above."
+            : tab === "CLAIMED"
+              ? "No bundles are in transit yet."
+              : "Nothing delivered yet — be the first!"}
+        </div>
+      )}
+
+      <ul className="list">
         {bundles.map((b) => (
-          <li key={b.id}>
-            <strong>{b.shelterName}</strong> — {b.area} — {b.description} ({b.createdAt})
+          <li key={b.id} className="bundle">
+            <div className="bundle-top">
+              <div>
+                <h3>{b.shelterName}</h3>
+                <p className="area">{b.area}</p>
+              </div>
+              <span className={BADGE_CLASS[b.status] ?? "badge badge-open"}>{b.status}</span>
+            </div>
+            <p className="description">{b.description}</p>
+            {b.claimedBy && <p className="claimed-by">Claimed by {b.claimedBy}</p>}
+            <p className="meta">Posted {formatCreatedAt(b.createdAt)}</p>
+            <div className="bundle-actions">
+              {b.status === "OPEN" && (
+                <>
+                  <p className="hint">Claim with your name: {volunteerName.trim() || "— set it above —"}</p>
+                  <button
+                    type="button"
+                    className="btn-claim"
+                    disabled={busyId === b.id}
+                    onClick={() => void handleClaim(b)}
+                  >
+                    {busyId === b.id ? "Claiming…" : "Claim bundle"}
+                  </button>
+                </>
+              )}
+              {b.status === "CLAIMED" && (
+                <>
+                  <p className="hint">
+                    Delivering as: {volunteerName.trim() || "— set it above —"}
+                    {b.claimedBy ? ` (claimer: ${b.claimedBy})` : ""}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn-deliver"
+                    disabled={busyId === b.id}
+                    onClick={() => void handleDeliver(b)}
+                  >
+                    {busyId === b.id ? "Saving…" : "Mark delivered"}
+                  </button>
+                </>
+              )}
+            </div>
           </li>
         ))}
       </ul>

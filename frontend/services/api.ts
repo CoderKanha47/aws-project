@@ -1,21 +1,89 @@
+export type BundleStatus = "OPEN" | "CLAIMED" | "DELIVERED";
+
 export interface Bundle {
   id: string;
   shelterName: string;
   area: string;
   description: string;
-  status: string;
+  status: BundleStatus;
+  claimedBy?: string;
   createdAt: string;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
 }
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 
-export async function fetchOpenBundles(): Promise<Bundle[]> {
+function requireApiUrl(): string {
   if (!API_URL) {
     throw new Error("NEXT_PUBLIC_API_URL is not set");
   }
-  const res = await fetch(`${API_URL}/bundles?status=OPEN`, { cache: "no-store" });
-  if (!res.ok) {
-    throw new Error(`API request failed with status ${res.status}`);
+  return API_URL;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${requireApiUrl()}${path}`, {
+    cache: "no-store",
+    ...init,
+  });
+
+  let payload: unknown = null;
+  try {
+    payload = await res.json();
+  } catch {
+    payload = null;
   }
-  return (await res.json()) as Bundle[];
+
+  if (!res.ok) {
+    const apiMessage =
+      typeof payload === "object" &&
+      payload !== null &&
+      "error" in payload &&
+      typeof (payload as { error: unknown }).error === "string"
+        ? (payload as { error: string }).error
+        : null;
+    throw new ApiError(apiMessage ?? `Request failed with status ${res.status}`, res.status);
+  }
+
+  return payload as T;
+}
+
+export function fetchBundles(status: BundleStatus): Promise<Bundle[]> {
+  return request<Bundle[]>(`/bundles?status=${status}`);
+}
+
+export function createBundle(input: {
+  shelterName: string;
+  area: string;
+  description: string;
+}): Promise<Bundle> {
+  return request<Bundle>(`/bundles`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function claimBundle(id: string, volunteerName: string): Promise<Bundle> {
+  return request<Bundle>(`/bundles/${encodeURIComponent(id)}/claim`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ volunteerName }),
+  });
+}
+
+export function deliverBundle(id: string, volunteerName: string): Promise<Bundle> {
+  return request<Bundle>(`/bundles/${encodeURIComponent(id)}/deliver`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ volunteerName }),
+  });
 }
