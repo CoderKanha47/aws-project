@@ -72,4 +72,22 @@ Minify = true
 Sourcemap = false
 Target = "node20"
 
+[function_build_definitions.50597bc8-8eae-4f01-80dc-782cef3ad779]
+codeuri = "D:\\Kanha Folder\\Projects\\Amazon AWS hackathon\\aws-project\\backend\\functions\\releaseBundle"
+runtime = "nodejs20.x"
+architecture = "x86_64"
+handler = "app.handler"
+manifest_hash = ""
+packagetype = "Zip"
+functions = ["ReleaseBundleFunction"]
+
+[function_build_definitions.50597bc8-8eae-4f01-80dc-782cef3ad779.metadata]
+BuildMethod = "esbuild"
+
+[function_build_definitions.50597bc8-8eae-4f01-80dc-782cef3ad779.metadata.BuildProperties]
+EntryPoints = ["app.ts"]
+Minify = true
+Sourcemap = false
+Target = "node20"
+
 [layer_build_definitions]

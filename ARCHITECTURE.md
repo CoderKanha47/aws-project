@@ -37,10 +37,12 @@
 | `GET` | `/bundles` | List bundles by status | Query Param: `status` | `200 OK` + `Array<Bundle>` | `400` (Invalid Status) |
 | `POST` | `/bundles/{id}/claim` | Claim an open bundle | `{ volunteerName }` | `200 OK` + Updated Bundle | `400` (Invalid Input), `409` (Conflict/Already Claimed) |
 | `POST` | `/bundles/{id}/deliver` | Mark bundle as delivered | `{ volunteerName }` | `200 OK` + Updated Bundle | `400` (Invalid Input), `409` (Not claimed by you/Already delivered) |
+| `POST` | `/bundles/{id}/release` | Release a claimed bundle back to open | `{ volunteerName }` | `200 OK` + Updated Bundle (status `OPEN`, `claimedBy` removed) | `400` (Invalid Input), `409` (Not claimed by you/Not claimed) |
 
 **Key Logic**:
 - **Atomic Claim**: `ConditionExpression: "id = :id AND #status = :open"`
 - **Secure Delivery**: `ConditionExpression: "id = :id AND #status = :claimed AND claimedBy = :volunteer"`
+- **Claimer-only Release**: `ConditionExpression: "id = :id AND #status = :claimed AND claimedBy = :volunteer"`, `UpdateExpression: "SET #status = :open REMOVE claimedBy"`
 - **CORS**: Configured on API Gateway to allow requests from the Amplify-hosted frontend domain.
 
 ## 4. AWS Services (Free Tier Optimized)
@@ -64,7 +66,8 @@ blanket-run/
 │   │   ├── createBundle/
 │   │   ├── listBundles/
 │   │   ├── claimBundle/
-│   │   └── deliverBundle/
+│   │   ├── deliverBundle/
+│   │   └── releaseBundle/
 │   └── template.yaml    # SAM template
 └── frontend/            # Next.js App Router
     ├── app/             # App Router directories

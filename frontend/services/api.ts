@@ -87,3 +87,11 @@ export function deliverBundle(id: string, volunteerName: string): Promise<Bundle
     body: JSON.stringify({ volunteerName }),
   });
 }
+
+export function releaseBundle(id: string, volunteerName: string): Promise<Bundle> {
+  return request<Bundle>(`/bundles/${encodeURIComponent(id)}/release`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ volunteerName }),
+  });
+}

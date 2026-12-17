@@ -9,6 +9,7 @@ import {
   createBundle,
   deliverBundle,
   fetchBundles,
+  releaseBundle,
 } from "@/services/api";
 
 const TABS: { status: BundleStatus; label: string }[] = [
@@ -74,6 +75,12 @@ export default function Home() {
   useEffect(() => {
     void load(tab);
   }, [tab, load]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   function updateVolunteerName(value: string) {
     setVolunteerName(value);
@@ -173,11 +180,73 @@ export default function Home() {
     }
   }
 
+  async function handleRelease(bundle: Bundle) {
+    const name = volunteerName.trim();
+    if (!name) {
+      setNotice({ kind: "error", text: "Enter your volunteer name before releasing a bundle." });
+      return;
+    }
+    setBusyId(bundle.id);
+    setNotice(null);
+    try {
+      await releaseBundle(bundle.id, name);
+      setNotice({ kind: "ok", text: "Claim released — the bundle is open again for other volunteers." });
+      await load(tab);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setNotice({
+          kind: "error",
+          text: "Only the volunteer who claimed this bundle can release it (or it is no longer claimed). The list below is up to date.",
+        });
+        await load(tab);
+      } else {
+        setNotice({
+          kind: "error",
+          text: err instanceof Error ? err.message : "Could not release the bundle. Please try again.",
+        });
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <main>
+      {notice && (
+        <div
+          className={`toast ${notice.kind === "ok" ? "toast-ok" : "toast-error"}`}
+          role={notice.kind === "ok" ? "status" : "alert"}
+        >
+          <span>{notice.text}</span>
+          <button
+            type="button"
+            className="toast-close"
+            aria-label="Dismiss message"
+            onClick={() => setNotice(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       <header className="site-header">
         <h1>Blanket Run</h1>
         <p className="tagline">Winter warmth, one bundle at a time</p>
+        <p className="intro">
+          For shelters and winter donation volunteers: shelters post the blankets they need,
+          volunteers claim a bundle and hand it over — no bundle is ever claimed twice.
+        </p>
+        <ol className="steps">
+          <li>
+            <strong>1. Post</strong> — a shelter posts what it needs.
+          </li>
+          <li>
+            <strong>2. Claim</strong> — a volunteer claims an open bundle.
+          </li>
+          <li>
+            <strong>3. Deliver</strong> — the volunteer drops it off and marks it delivered.
+          </li>
+        </ol>
       </header>
 
       <section className="panel">
@@ -233,14 +302,6 @@ export default function Home() {
             {posting ? "Posting…" : "Post need"}
           </button>
         </form>
-        {notice && (
-          <p
-            className={`notice ${notice.kind === "ok" ? "notice-ok" : "notice-error"}`}
-            role="status"
-          >
-            {notice.text}
-          </p>
-        )}
       </section>
 
       <nav className="tabs" aria-label="Bundle status">
@@ -309,14 +370,24 @@ export default function Home() {
                     Delivering as: {volunteerName.trim() || "— set it above —"}
                     {b.claimedBy ? ` (claimer: ${b.claimedBy})` : ""}
                   </p>
-                  <button
-                    type="button"
-                    className="btn-deliver"
-                    disabled={busyId === b.id}
-                    onClick={() => void handleDeliver(b)}
-                  >
-                    {busyId === b.id ? "Saving…" : "Mark delivered"}
-                  </button>
+                  <div className="button-row">
+                    <button
+                      type="button"
+                      className="btn-deliver"
+                      disabled={busyId === b.id}
+                      onClick={() => void handleDeliver(b)}
+                    >
+                      {busyId === b.id ? "Saving…" : "Mark delivered"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-release"
+                      disabled={busyId === b.id}
+                      onClick={() => void handleRelease(b)}
+                    >
+                      {busyId === b.id ? "Saving…" : "Can't deliver"}
+                    </button>
+                  </div>
                 </>
               )}
             </div>

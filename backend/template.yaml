@@ -157,6 +157,35 @@ Resources:
         Sourcemap: false
         Target: node20
 
+  ReleaseBundleFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: functions/releaseBundle/
+      Handler: app.handler
+      Runtime: nodejs20.x
+      Description: Releases a CLAIMED bundle back to OPEN for its claimer (TypeScript)
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref BlanketRunTable
+      Events:
+        ReleaseBundle:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BlanketRunApi
+            Path: /bundles/{id}/release
+            Method: POST
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref BlanketRunTable
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints:
+          - app.ts
+        Minify: true
+        Sourcemap: false
+        Target: node20
+
   FrontendBucket:
     Type: AWS::S3::Bucket
     Properties:
