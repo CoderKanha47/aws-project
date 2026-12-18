@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   ApiError,
   Bundle,
@@ -11,6 +12,16 @@ import {
   fetchBundles,
   releaseBundle,
 } from "@/services/api";
+
+const MapPicker = dynamic(() => import("@/components/MapPicker").then((mod) => mod.MapPicker), {
+  ssr: false,
+  loading: () => <div style={{ height: 280, borderRadius: 8, border: "1px solid #ccc", display: "flex", alignItems: "center", justifyContent: "center", color: "#666" }}>Loading map…</div>,
+});
+
+const MapView = dynamic(() => import("@/components/MapView").then((mod) => mod.MapView), {
+  ssr: false,
+  loading: () => <div style={{ height: 400, borderRadius: 8, border: "1px solid #ccc", display: "flex", alignItems: "center", justifyContent: "center", color: "#666" }}>Loading map…</div>,
+});
 
 const TABS: { status: BundleStatus; label: string }[] = [
   { status: "OPEN", label: "Open" },
@@ -40,6 +51,39 @@ function formatCreatedAt(iso: string): string {
   });
 }
 
+function getTempColor(temp?: number): string {
+  if (temp === undefined) return "#6b7280";
+  if (temp <= 0) return "#dc2626";
+  if (temp <= 5) return "#ef4444";
+  if (temp <= 10) return "#f97316";
+  if (temp <= 15) return "#eab308";
+  return "#22c55e";
+}
+
+function TempBadge({ temp }: { temp?: number }) {
+  if (temp === undefined) return null;
+  const color = getTempColor(temp);
+  return (
+    <span
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "4px",
+        padding: "2px 8px",
+        borderRadius: "999px",
+        fontSize: "0.75rem",
+        fontWeight: 600,
+        background: `${color}15`,
+        color,
+        border: `1px solid ${color}40`,
+      }}
+    >
+      <span style={{ width: 8, height: 8, borderRadius: "50%", background: color }} />
+      {temp.toFixed(1)}°C
+    </span>
+  );
+}
+
 export default function Home() {
   const [tab, setTab] = useState<BundleStatus>("OPEN");
   const [bundles, setBundles] = useState<Bundle[]>([]);
@@ -52,6 +96,8 @@ export default function Home() {
   const [shelterName, setShelterName] = useState("");
   const [area, setArea] = useState("");
   const [description, setDescription] = useState("");
+  const [lat, setLat] = useState<number | null>(null);
+  const [lon, setLon] = useState<number | null>(null);
   const [posting, setPosting] = useState(false);
 
   const load = useCallback(async (status: BundleStatus) => {
@@ -87,12 +133,24 @@ export default function Home() {
     window.localStorage.setItem("blanketRunVolunteer", value);
   }
 
+  function handleMapSelect(selectedLat: number, selectedLon: number) {
+    setLat(selectedLat);
+    setLon(selectedLon);
+  }
+
   async function handlePost(e: React.FormEvent) {
     e.preventDefault();
     if (!shelterName.trim() || !area.trim() || !description.trim()) {
       setNotice({
         kind: "error",
         text: "Please fill in shelter name, area and description.",
+      });
+      return;
+    }
+    if (lat === null || lon === null) {
+      setNotice({
+        kind: "error",
+        text: "Please tap the map to set the delivery location.",
       });
       return;
     }
@@ -103,10 +161,14 @@ export default function Home() {
         shelterName: shelterName.trim(),
         area: area.trim(),
         description: description.trim(),
+        lat,
+        lon,
       });
       setShelterName("");
       setArea("");
       setDescription("");
+      setLat(null);
+      setLon(null);
       setNotice({ kind: "ok", text: "Your need is posted — volunteers can see it now." });
       setTab("OPEN");
       await load("OPEN");
@@ -210,26 +272,51 @@ export default function Home() {
     }
   }
 
+  const openBundles = useMemo(() => {
+    const open = bundles.filter((b) => b.status === "OPEN");
+    return open.sort((a, b) => {
+      if (a.minTempC === undefined && b.minTempC === undefined) return 0;
+      if (a.minTempC === undefined) return 1;
+      if (b.minTempC === undefined) return -1;
+      return a.minTempC - b.minTempC;
+    });
+  }, [bundles]);
+
+  const claimedBundles = useMemo(() => bundles.filter((b) => b.status === "CLAIMED"), [bundles]);
+  const deliveredBundles = useMemo(() => bundles.filter((b) => b.status === "DELIVERED"), [bundles]);
+
+  const displayBundles = useMemo(() => {
+    switch (tab) {
+      case "OPEN":
+        return openBundles;
+      case "CLAIMED":
+        return claimedBundles;
+      case "DELIVERED":
+        return deliveredBundles;
+    }
+  }, [tab, openBundles, claimedBundles, deliveredBundles]);
+
   return (
     <main>
-      {notice && (
-        <div
-          className={`toast ${notice.kind === "ok" ? "toast-ok" : "toast-error"}`}
-          role={notice.kind === "ok" ? "status" : "alert"}
-        >
-          <span>{notice.text}</span>
-          <button
-            type="button"
-            className="toast-close"
-            aria-label="Dismiss message"
-            onClick={() => setNotice(null)}
+      <>
+        {notice && (
+          <div
+            className={`toast ${notice.kind === "ok" ? "toast-ok" : "toast-error"}`}
+            role={notice.kind === "ok" ? "status" : "alert"}
           >
-            ×
-          </button>
-        </div>
-      )}
+            <span>{notice.text}</span>
+            <button
+              type="button"
+              className="toast-close"
+              aria-label="Dismiss message"
+              onClick={() => setNotice(null)}
+            >
+              ×
+            </button>
+          </div>
+        )}
 
-      <header className="site-header">
+        <header className="site-header">
         <h1>Blanket Run</h1>
         <p className="tagline">Winter warmth, one bundle at a time</p>
         <p className="intro">
@@ -298,6 +385,15 @@ export default function Home() {
               onChange={(e) => setDescription(e.target.value)}
             />
           </div>
+          <div className="field">
+            <label>Delivery location (tap map)</label>
+            <MapPicker lat={lat ?? undefined} lon={lon ?? undefined} onSelect={handleMapSelect} height={280} />
+            {lat !== null && lon !== null && (
+              <p className="hint" style={{ marginTop: 8, fontSize: "0.8rem", color: "#666" }}>
+                Selected: {lat.toFixed(6)}, {lon.toFixed(6)}
+              </p>
+            )}
+          </div>
           <button className="btn-primary" type="submit" disabled={posting}>
             {posting ? "Posting…" : "Post need"}
           </button>
@@ -327,18 +423,30 @@ export default function Home() {
           Could not load bundles: {listError}
         </p>
       )}
-      {!loading && !listError && bundles.length === 0 && (
+      {!loading && !listError && displayBundles.length === 0 && (
         <div className="empty">
           {tab === "OPEN"
             ? "No open bundles right now. Post the first need above."
             : tab === "CLAIMED"
-              ? "No bundles are in transit yet."
-              : "Nothing delivered yet — be the first!"}
+            ? "No bundles are in transit yet."
+            : "Nothing delivered yet — be the first!"}
+        </div>
+      )}
+
+      {tab === "OPEN" && openBundles.length > 0 && (
+        <div className="panel" style={{ marginTop: 16 }}>
+          <h3 style={{ marginBottom: 12 }}>Open needs map</h3>
+          <MapView
+            bundles={openBundles}
+            onClaim={handleClaim}
+            volunteerName={volunteerName}
+            busyId={busyId}
+          />
         </div>
       )}
 
       <ul className="list">
-        {bundles.map((b) => (
+        {displayBundles.map((b) => (
           <li key={b.id} className="bundle">
             <div className="bundle-top">
               <div>
@@ -348,8 +456,16 @@ export default function Home() {
               <span className={BADGE_CLASS[b.status] ?? "badge badge-open"}>{b.status}</span>
             </div>
             <p className="description">{b.description}</p>
+            {b.lat !== undefined && b.lon !== undefined && (
+              <p className="meta" style={{ fontSize: "0.75rem", color: "#666" }}>
+                Location: {b.lat.toFixed(6)}, {b.lon.toFixed(6)}
+              </p>
+            )}
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+              <TempBadge temp={b.minTempC} />
+              <p className="meta">Posted {formatCreatedAt(b.createdAt)}</p>
+            </div>
             {b.claimedBy && <p className="claimed-by">Claimed by {b.claimedBy}</p>}
-            <p className="meta">Posted {formatCreatedAt(b.createdAt)}</p>
             <div className="bundle-actions">
               {b.status === "OPEN" && (
                 <>
@@ -394,6 +510,7 @@ export default function Home() {
           </li>
         ))}
       </ul>
+    </>
     </main>
   );
 }

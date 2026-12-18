@@ -8,6 +8,9 @@ export interface Bundle {
   status: BundleStatus;
   claimedBy?: string;
   createdAt: string;
+  lat?: number;
+  lon?: number;
+  minTempC?: number;
 }
 
 export class ApiError extends Error {
@@ -64,6 +67,8 @@ export function createBundle(input: {
   shelterName: string;
   area: string;
   description: string;
+  lat: number;
+  lon: number;
 }): Promise<Bundle> {
   return request<Bundle>(`/bundles`, {
     method: "POST",

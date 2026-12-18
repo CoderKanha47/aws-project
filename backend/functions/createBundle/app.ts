@@ -6,6 +6,7 @@ const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const TABLE_NAME = process.env.TABLE_NAME ?? "BlanketRunTable";
 
 const REQUIRED_FIELDS = ["shelterName", "area", "description"] as const;
+const OPTIONAL_FIELDS = ["lat", "lon"] as const;
 
 interface ApiEvent {
   body?: string | null;
@@ -46,7 +47,7 @@ export async function handler(event: ApiEvent) {
     fields[field] = value.trim();
   }
 
-  const item = {
+  const item: Record<string, unknown> = {
     id: randomUUID(),
     shelterName: fields.shelterName,
     area: fields.area,
@@ -54,6 +55,13 @@ export async function handler(event: ApiEvent) {
     status: "OPEN",
     createdAt: new Date().toISOString(),
   };
+
+  for (const field of OPTIONAL_FIELDS) {
+    const value = input[field];
+    if (typeof value === "number" && Number.isFinite(value)) {
+      item[field] = value;
+    }
+  }
 
   await ddb.send(new PutCommand({ TableName: TABLE_NAME, Item: item }));
 
