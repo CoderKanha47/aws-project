@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Blanket Run",
-  description: "Post, claim and deliver blanket bundles for winter donation volunteers",
+  title: "WarmClaim",
+  description: "Coldest places first — post, claim and deliver blanket bundles for winter donation volunteers",
 };
 
 export default function RootLayout({

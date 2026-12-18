@@ -317,8 +317,8 @@ export default function Home() {
         )}
 
         <header className="site-header">
-        <h1>Blanket Run</h1>
-        <p className="tagline">Winter warmth, one bundle at a time</p>
+        <h1>WarmClaim</h1>
+        <p className="tagline">Coldest places first</p>
         <p className="intro">
           For shelters and winter donation volunteers: shelters post the blankets they need,
           volunteers claim a bundle and hand it over — no bundle is ever claimed twice.
