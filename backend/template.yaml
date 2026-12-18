@@ -51,6 +51,7 @@ Resources:
       Environment:
         Variables:
           TABLE_NAME: !Ref BlanketRunTable
+          WEATHER_FUNCTION_NAME: !Ref UpdateWeatherFunction
       Events:
         CreateBundle:
           Type: HttpApi
@@ -61,6 +62,8 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref BlanketRunTable
+        - LambdaInvokePolicy:
+            FunctionName: !Ref UpdateWeatherFunction
     Metadata:
       BuildMethod: esbuild
       BuildProperties:

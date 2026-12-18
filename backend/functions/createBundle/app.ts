@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
+import { InvokeCommand, LambdaClient } from "@aws-sdk/client-lambda";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const lambda = new LambdaClient({});
 const TABLE_NAME = process.env.TABLE_NAME ?? "BlanketRunTable";
+const WEATHER_FUNCTION_NAME = process.env.WEATHER_FUNCTION_NAME ?? "blanket-run-UpdateWeatherFunction";
 
 const REQUIRED_FIELDS = ["shelterName", "area", "description"] as const;
 const OPTIONAL_FIELDS = ["lat", "lon"] as const;
@@ -64,6 +67,20 @@ export async function handler(event: ApiEvent) {
   }
 
   await ddb.send(new PutCommand({ TableName: TABLE_NAME, Item: item }));
+
+  if (typeof item.lat === "number" && typeof item.lon === "number") {
+    try {
+      await lambda.send(
+        new InvokeCommand({
+          FunctionName: WEATHER_FUNCTION_NAME,
+          InvocationType: "Event",
+          Payload: Buffer.from("{}"),
+        }),
+      );
+    } catch (err) {
+      console.error("async weather invoke failed (non-fatal, bundle already saved):", err);
+    }
+  }
 
   return response(201, item);
 }
