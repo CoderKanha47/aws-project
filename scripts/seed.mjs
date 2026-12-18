@@ -1,10 +1,12 @@
 // Seeds Blanket Run demo data through the deployed API.
 // 1. Deletes ALL existing items in BlanketRunTable (and only that table).
-// 2. Creates 6 fictional winter shelter needs: 3 OPEN, 2 CLAIMED, 1 DELIVERED.
+// 2. Creates 6 fictional winter shelter needs at real Indian city coordinates: 3 OPEN, 2 CLAIMED, 1 DELIVERED.
+// 3. Invokes the hourly UpdateWeatherFunction so tonight's min temperatures are available immediately.
 // Usage: node scripts/seed.mjs
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -84,36 +86,48 @@ async function deleteAllItems() {
 
 const NEEDS = [
   {
-    shelterName: "Sunrise Shelter",
-    area: "Downtown",
-    description: "10 fleece blankets for the overnight dorm — beds are doubling up during this cold snap.",
+    shelterName: "Nishat Warming Home",
+    area: "Lal Chowk, Srinagar",
+    description: "10 fleece blankets for the overnight dorm — the Dal is freezing and beds are doubling up.",
+    lat: 34.0837,
+    lon: 74.7973,
   },
   {
-    shelterName: "Harbor Light Mission",
-    area: "Riverside",
-    description: "8 children's jackets (ages 6-12) for the morning school run in freezing wind.",
+    shelterName: "Shimla Pine Rest House",
+    area: "The Ridge, Shimla",
+    description: "8 children's jackets (ages 6-12) for the morning school run in snow wind.",
+    lat: 31.1048,
+    lon: 77.1734,
   },
   {
-    shelterName: "St. Brigid's Parish Hall",
-    area: "Old Town",
-    description: "12 thermal blankets for the overflow mats in the basement before the weekend freeze.",
+    shelterName: "Marina Quilt Shelter",
+    area: "T. Nagar, Chennai",
+    description: "12 thermal blankets for the overflow mats before the coastal wind picks up.",
+    lat: 13.0827,
+    lon: 80.2707,
   },
   {
-    shelterName: "Northgate Warming Center",
-    area: "Northgate",
-    description: "6 heavyweight blankets for the night-shift cots by the entrance doors.",
+    shelterName: "Assi Ghat Night Shelter",
+    area: "Assi Ghat, Varanasi",
+    description: "6 heavyweight blankets for the night-shift cots by the river steps.",
+    lat: 25.3176,
+    lon: 83.0079,
     claimedBy: "Asha",
   },
   {
-    shelterName: "Riverbend Family Shelter",
-    area: "Mill District",
+    shelterName: "Chowk Winter Lodge",
+    area: "Hazratganj, Lucknow",
     description: "5 adult jackets (size L/XL) for guests heading out to job interviews this week.",
+    lat: 26.8467,
+    lon: 80.9462,
     claimedBy: "Vikram",
   },
   {
-    shelterName: "Maple Court Shelter",
-    area: "West End",
+    shelterName: "Hooghly Haven",
+    area: "Howrah, Kolkata",
     description: "9 fleece blankets for the family rooms — two newborns arrived last night.",
+    lat: 22.5726,
+    lon: 88.3639,
     claimedBy: "Priya",
     deliver: true,
   },
@@ -135,9 +149,11 @@ async function main() {
       shelterName: need.shelterName,
       area: need.area,
       description: need.description,
+      lat: need.lat,
+      lon: need.lon,
     });
     created.push({ need, bundle });
-    console.log(`Created ${bundle.id} OPEN  ${need.shelterName}`);
+    console.log(`Created ${bundle.id} OPEN  ${need.shelterName} (${need.lat}, ${need.lon})`);
   }
 
   for (const { need, bundle } of created) {
@@ -149,6 +165,8 @@ async function main() {
       console.log(`Delivered ${bundle.id} DELIVERED by ${delivered.claimedBy}`);
     }
   }
+
+  refreshWeather();
 
   const counts = {
     OPEN: await listStatus("OPEN"),
@@ -166,15 +184,44 @@ async function main() {
     ok = ok && good;
     console.log(`  ${status}: ${actual} (expected ${want}) ${good ? "PASS" : "FAIL"}`);
     for (const b of counts[status]) {
-      console.log(`    - ${b.shelterName} | ${b.area}${b.claimedBy ? ` | by ${b.claimedBy}` : ""}`);
+      const temp = typeof b.minTempC === "number" ? ` | ${b.minTempC.toFixed(1)}°C tonight` : "";
+      console.log(`    - ${b.shelterName} | ${b.area}${b.claimedBy ? ` | by ${b.claimedBy}` : ""}${temp}`);
     }
   }
+
+  const withTemp = counts.OPEN.filter((b) => typeof b.minTempC === "number").length;
+  console.log(
+    `\nWeather: ${withTemp}/${counts.OPEN.length} OPEN bundle(s) have tonight's min temp` +
+      (withTemp === counts.OPEN.length ? " (refreshed)" : " (will fill within the hourly schedule)"),
+  );
 
   if (!ok) {
     console.error("\nSEED FAILED: tab counts do not match expected 3/2/1");
     process.exit(1);
   }
   console.log("\nSEED PASS: 3 OPEN, 2 CLAIMED, 1 DELIVERED");
+}
+
+function refreshWeather() {
+  try {
+    const outfile = join(tmpdir(), "blanket-run-weather-invoke.json");
+    execFileSync(
+      "aws",
+      [
+        "lambda", "invoke",
+        "--function-name", "blanket-run-UpdateWeatherFunction",
+        "--region", REGION,
+        "--payload", "{}",
+        "--cli-binary-format", "raw-in-base64-out",
+        "--output", "json",
+        outfile,
+      ],
+      { encoding: "utf8", timeout: 30_000 },
+    );
+    console.log("Invoked UpdateWeatherFunction (hourly weather refresh) synchronously.");
+  } catch (err) {
+    console.warn(`Weather refresh invoke skipped/failed (non-fatal): ${err.message}`);
+  }
 }
 
 main().catch((err) => {

@@ -186,6 +186,36 @@ Resources:
         Sourcemap: false
         Target: node20
 
+  UpdateWeatherFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: blanket-run-UpdateWeatherFunction
+      CodeUri: functions/updateWeather/
+      Handler: app.handler
+      Runtime: nodejs20.x
+      Description: Hourly EventBridge job - refreshes each bundle's tonight min temperature from Open-Meteo
+      Timeout: 60
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref BlanketRunTable
+      Events:
+        HourlySchedule:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 hour)
+            Enabled: true
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref BlanketRunTable
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints:
+          - app.ts
+        Minify: true
+        Sourcemap: false
+        Target: node20
+
   FrontendBucket:
     Type: AWS::S3::Bucket
     Properties:
