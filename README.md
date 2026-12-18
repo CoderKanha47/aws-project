@@ -1,6 +1,6 @@
-# Blanket Run
+# WarmClaim
 
-**Winter Hacks 2026** — A volunteer coordination app for winter blanket donations. Shelters post what they need; volunteers claim a bundle and hand it off. No bundle is ever claimed twice.
+**Winter Hacks 2026** — A volunteer coordination app for winter blanket donations. Shelters post what they need on a map; volunteers see open bundles ranked by tonight's coldest temperature first, claim one with their name, and hand it off. No bundle is ever claimed twice.
 
 ## Problem
 
@@ -8,8 +8,8 @@ Winter shelters need blankets fast. Volunteers want to help but don't know where
 
 ## Who It's For
 
-- **Shelter staff**: Post a need in 30 seconds — name, area, what's needed.
-- **Winter donation volunteers**: See open bundles, claim one with your name, deliver it, mark it done.
+- **Shelter staff**: Post a need in 30 seconds — tap the map to set location, enter name, area, what's needed.
+- **Winter donation volunteers**: See open bundles on a map, ranked by tonight's lowest temperature (coldest first), claim one with your name, deliver it, mark it done.
 - **Anyone organizing a local winter drive**: No accounts, no passwords — just type your name and go.
 
 ## Live Demo
@@ -33,6 +33,14 @@ Winter shelters need blankets fast. Volunteers want to help but don't know where
                                             │  GSI: status  │
                                             │  + createdAt  │
                                             └───────────────┘
+                                                  │
+                    ┌─────────────────────────────┼─────────────────────────────┐
+                    ▼                             ▼                             ▼
+          ┌─────────────────┐           ┌─────────────────┐           ┌─────────────────┐
+          │ updateWeather   │           │  Open-Meteo     │           │  OpenStreetMap  │
+          │ Lambda (hourly  │──────────▶│  Weather API    │           │  (Leaflet)      │
+          │ EventBridge)    │           │  (temperature_2m)│           │  Tiles          │
+          └─────────────────┘           └─────────────────┘           └─────────────────┘
 ```
 
 ### AWS Services Used
@@ -41,8 +49,9 @@ Winter shelters need blankets fast. Volunteers want to help but don't know where
 |---------|---------|
 | **Amazon S3** | Static website hosting for the Next.js export (`frontend/out`) |
 | **Amazon API Gateway** | HTTP API with CORS, routes to Lambda |
-| **AWS Lambda** | 5 functions: createBundle, listBundles, claimBundle, deliverBundle, releaseBundle (Node.js 20, esbuild) |
+| **AWS Lambda** | 6 functions (Node.js 20, esbuild): createBundle, listBundles, claimBundle, deliverBundle, releaseBundle, updateWeather |
 | **Amazon DynamoDB** | Single table `BlanketRunTable` with GSI `StatusCreatedAtIndex` (status + createdAt) |
+| **Amazon EventBridge** | Hourly schedule triggering `updateWeather` Lambda |
 | **AWS SAM** | Infrastructure as Code (template.yaml deploys backend + S3 bucket) |
 
 Region: `ap-south-1` (Mumbai). All services on Free Tier.
@@ -62,12 +71,36 @@ ConditionExpression: "id = :id AND #status = :open"
 
 See `backend/functions/claimBundle/app.ts:47-63` for the exact implementation.
 
+## Map & Weather Features
+
+### Interactive Map (Leaflet + OpenStreetMap)
+
+- **Post a need**: Tap the map to set the exact delivery location (latitude/longitude).
+- **View open bundles**: Open needs appear as pins on the map. Pins are coloured by tonight's forecasted minimum temperature (red ≤ 0°C → green > 15°C, grey when weather data is unavailable).
+- **Claim from map**: Each pin's popup shows shelter details and a **Claim bundle** button.
+
+> **Map data © OpenStreetMap contributors**
+
+### Weather Integration (Open-Meteo)
+
+- An **hourly EventBridge-scheduled Lambda** (`updateWeather`) fetches tonight's minimum temperature for every geolocated bundle.
+- It scans `BlanketRunTable`, filters items with valid lat/lon, batches calls to the Open-Meteo API (`hourly=temperature_2m`, `timezone=auto`, `forecast_days=2`), computes the minimum over the next 12 local hours, and writes `minTempC` back to DynamoDB.
+- Weather failures are swallowed (logged only) so posting/claiming never breaks.
+
+> **Weather data by Open-Meteo**
+
+### Coldest-First Ranking
+
+- The **Open** tab and map pins are sorted by `minTempC` ascending (coldest first).
+- Bundles without coordinates or without weather data appear last.
+- This ensures volunteers see the most urgent needs — where tonight's cold is harshest — at the top of the list and on the map.
+
 ## Setup (Local Development)
 
 ### Prerequisites
 
 - Node.js 20+
-- AWS CLI configured (`aws configure`) with permissions for Lambda, API Gateway, DynamoDB, S3, CloudFormation
+- AWS CLI configured (`aws configure`) with permissions for Lambda, API Gateway, DynamoDB, S3, CloudFormation, EventBridge
 - SAM CLI (`sam --version`)
 
 ### Backend
@@ -102,17 +135,17 @@ aws s3 sync frontend/out s3://<FrontendBucketName> --delete
 ```bash
 cd ..
 node scripts/seed.mjs
-# Creates 3 OPEN, 2 CLAIMED, 1 DELIVERED bundles via the live API
+# Creates 3 OPEN, 2 CLAIMED, 1 DELIVERED bundles via the live API with real Indian city coordinates and tonight's temperatures
 ```
 
 ## Limitations
 
 - **No authentication** — volunteer name is self-declared and stored in `localStorage`. No identity verification.
 - **No real-time updates** — lists refresh after each action; no WebSockets or polling.
-- **No maps, chat, or notifications** — intentionally cut per hackathon scope.
+- **No chat, notifications, or payments** — intentionally cut per hackathon scope.
 - **S3 website hosting** — HTTP only (no TLS). CloudFront + OAC was blocked by AWS account verification gate.
 - **Single region** — deployed to `ap-south-1` only.
-- **Demo data is fictional** — shelters and volunteer names are made up.
+- **Demo data is fictional** — shelters and volunteer names are made up (coordinates are real Indian cities).
 
 ## AI Tools Used
 
