@@ -76,7 +76,7 @@ export function MapView({ bundles, onClaim, volunteerName, busyId }: MapViewProp
   };
 
   return (
-    <div style={{ position: "relative", height: 400, borderRadius: "8px", overflow: "hidden", border: "1px solid #ccc" }}>
+    <div className="map-frame">
       <MapContainer
         center={DEFAULT_CENTER}
         zoom={DEFAULT_ZOOM}
@@ -85,8 +85,8 @@ export function MapView({ bundles, onClaim, volunteerName, busyId }: MapViewProp
         aria-label="Map showing open blanket needs"
       >
         <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          attribution='© Esri, HERE, Garmin, FAO, NOAA, USGS, OpenStreetMap contributors'
+          url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
         />
         <AutoBounds bundles={openBundles} />
         {openBundles.map((bundle) => {

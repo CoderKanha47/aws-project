@@ -35,13 +35,11 @@ export function MapPicker({
   lat,
   lon,
   onSelect,
-  height = 300,
   readonly = false,
 }: {
   lat?: number;
   lon?: number;
   onSelect: (lat: number, lon: number) => void;
-  height?: number;
   readonly?: boolean;
 }) {
   const [selectedLat, setSelectedLat] = useState<number | null>(lat ?? null);
@@ -77,49 +75,39 @@ export function MapPicker({
   if (!mapReady) {
     return (
       <div
-        style={{ height, width: "100%", borderRadius: "8px", overflow: "hidden", border: "1px solid #ccc" }}
+        className="map-frame map-placeholder"
         onClick={() => setMapReady(true)}
         role="button"
         tabIndex={0}
         aria-label="Click to load interactive map"
       >
-        <div
-          style={{
-            height: "100%",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            background: "#e8f0f8",
-            color: "#334",
-            fontSize: "0.9rem",
-          }}
-        >
-          Tap to load map and select location
-        </div>
+        Tap to load map and select location
       </div>
     );
   }
 
   return (
-    <MapContainer
-      center={selectedLat && selectedLon ? [selectedLat, selectedLon] : DEFAULT_CENTER}
-      zoom={selectedLat && selectedLon ? 13 : DEFAULT_ZOOM}
-      scrollWheelZoom={!readonly}
-      style={{ height, width: "100%", borderRadius: "8px" }}
-      aria-label={readonly ? "Map showing bundle location" : "Tap map to set location"}
-    >
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
-      {selectedLat !== null && selectedLon !== null && (
-        <Marker position={[selectedLat, selectedLon]} icon={iconRef.current!}>
-          <Popup>
-            Lat: {selectedLat.toFixed(6)}, Lon: {selectedLon.toFixed(6)}
-          </Popup>
-        </Marker>
-      )}
-      {!readonly && <ClickHandler onClick={handleClick} setLatLon={setLatLon} />}
-    </MapContainer>
+    <div className="map-frame">
+      <MapContainer
+        center={selectedLat && selectedLon ? [selectedLat, selectedLon] : DEFAULT_CENTER}
+        zoom={selectedLat && selectedLon ? 13 : DEFAULT_ZOOM}
+        scrollWheelZoom={!readonly}
+        style={{ height: "100%", width: "100%" }}
+        aria-label={readonly ? "Map showing bundle location" : "Tap map to set location"}
+      >
+        <TileLayer
+          attribution='© Esri, HERE, Garmin, FAO, NOAA, USGS, OpenStreetMap contributors'
+          url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+        />
+        {selectedLat !== null && selectedLon !== null && (
+          <Marker position={[selectedLat, selectedLon]} icon={iconRef.current!}>
+            <Popup>
+              Lat: {selectedLat.toFixed(6)}, Lon: {selectedLon.toFixed(6)}
+            </Popup>
+          </Marker>
+        )}
+        {!readonly && <ClickHandler onClick={handleClick} setLatLon={setLatLon} />}
+      </MapContainer>
+    </div>
   );
 }

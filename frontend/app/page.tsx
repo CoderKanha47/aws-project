@@ -15,12 +15,12 @@ import {
 
 const MapPicker = dynamic(() => import("@/components/MapPicker").then((mod) => mod.MapPicker), {
   ssr: false,
-  loading: () => <div style={{ height: 280, borderRadius: 8, border: "1px solid #ccc", display: "flex", alignItems: "center", justifyContent: "center", color: "#666" }}>Loading map…</div>,
+  loading: () => <div className="map-frame map-frame--loading">Loading map…</div>,
 });
 
 const MapView = dynamic(() => import("@/components/MapView").then((mod) => mod.MapView), {
   ssr: false,
-  loading: () => <div style={{ height: 400, borderRadius: 8, border: "1px solid #ccc", display: "flex", alignItems: "center", justifyContent: "center", color: "#666" }}>Loading map…</div>,
+  loading: () => <div className="map-frame map-frame--loading">Loading map…</div>,
 });
 
 const TABS: { status: BundleStatus; label: string }[] = [
@@ -60,30 +60,6 @@ function getTempColor(temp?: number): string {
   return "#22c55e";
 }
 
-function TempBadge({ temp }: { temp?: number }) {
-  if (temp === undefined) return null;
-  const color = getTempColor(temp);
-  return (
-    <span
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: "4px",
-        padding: "2px 8px",
-        borderRadius: "999px",
-        fontSize: "0.75rem",
-        fontWeight: 600,
-        background: `${color}15`,
-        color,
-        border: `1px solid ${color}40`,
-      }}
-    >
-      <span style={{ width: 8, height: 8, borderRadius: "50%", background: color }} />
-      {temp.toFixed(1)}°C
-    </span>
-  );
-}
-
 export default function Home() {
   const [tab, setTab] = useState<BundleStatus>("OPEN");
   const [bundles, setBundles] = useState<Bundle[]>([]);
@@ -100,18 +76,54 @@ export default function Home() {
   const [lon, setLon] = useState<number | null>(null);
   const [posting, setPosting] = useState(false);
 
-  const load = useCallback(async (status: BundleStatus) => {
-    setLoading(true);
-    setListError(null);
+  const [stats, setStats] = useState<{
+    open: number;
+    claimed: number;
+    delivered: number;
+    below5: number;
+    coldestC?: number;
+  } | null>(null);
+  const [openNeeds, setOpenNeeds] = useState<Bundle[]>([]);
+
+  const refreshStats = useCallback(async () => {
     try {
-      setBundles(await fetchBundles(status));
-    } catch (err) {
-      setListError(err instanceof Error ? err.message : String(err));
-      setBundles([]);
-    } finally {
-      setLoading(false);
+      const [open, claimed, delivered] = await Promise.all([
+        fetchBundles("OPEN"),
+        fetchBundles("CLAIMED"),
+        fetchBundles("DELIVERED"),
+      ]);
+      const temps = open
+        .map((b) => b.minTempC)
+        .filter((t): t is number => typeof t === "number");
+      setStats({
+        open: open.length,
+        claimed: claimed.length,
+        delivered: delivered.length,
+        below5: open.filter((b) => typeof b.minTempC === "number" && b.minTempC < 5).length,
+        coldestC: temps.length > 0 ? Math.min(...temps) : undefined,
+      });
+      setOpenNeeds(open);
+    } catch {
+      // stats are display-only; keep the last good values on failure
     }
   }, []);
+
+  const load = useCallback(
+    async (status: BundleStatus) => {
+      setLoading(true);
+      setListError(null);
+      try {
+        setBundles(await fetchBundles(status));
+      } catch (err) {
+        setListError(err instanceof Error ? err.message : String(err));
+        setBundles([]);
+      } finally {
+        setLoading(false);
+        void refreshStats();
+      }
+    },
+    [refreshStats]
+  );
 
   useEffect(() => {
     const saved = window.localStorage.getItem("blanketRunVolunteer");
@@ -296,221 +308,343 @@ export default function Home() {
     }
   }, [tab, openBundles, claimedBundles, deliveredBundles]);
 
-  return (
-    <main>
-      <>
-        {notice && (
-          <div
-            className={`toast ${notice.kind === "ok" ? "toast-ok" : "toast-error"}`}
-            role={notice.kind === "ok" ? "status" : "alert"}
-          >
-            <span>{notice.text}</span>
-            <button
-              type="button"
-              className="toast-close"
-              aria-label="Dismiss message"
-              onClick={() => setNotice(null)}
-            >
-              ×
-            </button>
-          </div>
-        )}
+  const featured = useMemo(
+    () => (tab === "OPEN" ? openBundles.find((b) => b.minTempC !== undefined) : undefined),
+    [tab, openBundles]
+  );
 
-        <header className="site-header">
+  return (
+    <main className="app">
+      {notice && (
+        <div
+          className={`toast ${notice.kind === "ok" ? "toast-ok" : "toast-error"}`}
+          role={notice.kind === "ok" ? "status" : "alert"}
+        >
+          <span>{notice.text}</span>
+          <button
+            type="button"
+            className="toast-close"
+            aria-label="Dismiss message"
+            onClick={() => setNotice(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      <header className="site-header">
         <h1>WarmClaim</h1>
         <p className="tagline">Coldest places first</p>
-        <p className="intro">
-          For shelters and winter donation volunteers: shelters post the blankets they need,
-          volunteers claim a bundle and hand it over — no bundle is ever claimed twice.
-        </p>
         <ol className="steps">
-          <li>
-            <strong>1. Post</strong> — a shelter posts what it needs.
+          <li className="step">
+            <span className="step__num" aria-hidden="true">
+              1
+            </span>
+            <span className="step__text">
+              <strong>Post</strong>
+              <span className="step__desc"> — a shelter posts what it needs.</span>
+            </span>
           </li>
-          <li>
-            <strong>2. Claim</strong> — a volunteer claims an open bundle.
+          <li className="step">
+            <span className="step__num" aria-hidden="true">
+              2
+            </span>
+            <span className="step__text">
+              <strong>Claim</strong>
+              <span className="step__desc"> — a volunteer claims an open bundle.</span>
+            </span>
           </li>
-          <li>
-            <strong>3. Deliver</strong> — the volunteer drops it off and marks it delivered.
+          <li className="step">
+            <span className="step__num" aria-hidden="true">
+              3
+            </span>
+            <span className="step__text">
+              <strong>Deliver</strong>
+              <span className="step__desc"> — the volunteer drops it off and marks it delivered.</span>
+            </span>
           </li>
         </ol>
       </header>
 
-      <section className="panel">
-        <h2>Your volunteer name</h2>
-        <div className="volunteer-row">
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label htmlFor="volunteer">Name used to claim and deliver</label>
-            <input
-              id="volunteer"
-              type="text"
-              placeholder="e.g. Asha"
-              value={volunteerName}
-              onChange={(e) => updateVolunteerName(e.target.value)}
-              autoComplete="name"
-            />
-          </div>
-        </div>
+      <section className="stats" aria-label="Live bundle totals">
+        <span className="stats-chip stats-chip--cold">
+          <strong>{stats ? stats.below5 : "…"}</strong>
+          {stats && stats.below5 === 1 ? "place" : "places"} below 5°C tonight
+        </span>
+        <span className="stats-chip">
+          <strong>{stats ? stats.open : "…"}</strong>
+          {stats && stats.open === 1 ? "need" : "needs"} open
+        </span>
+        <span className="stats-chip">
+          <strong>{stats ? stats.claimed : "…"}</strong>
+          {stats && stats.claimed === 1 ? "bundle" : "bundles"} claimed
+        </span>
+        <span className="stats-chip">
+          <strong>{stats ? stats.delivered : "…"}</strong>
+          {stats && stats.delivered === 1 ? "bundle" : "bundles"} delivered
+        </span>
       </section>
 
-      <section className="panel">
-        <h2>Post a need</h2>
-        <form onSubmit={handlePost} className="form-clearfix" noValidate>
-          <div className="field">
-            <label htmlFor="shelter">Shelter name</label>
-            <input
-              id="shelter"
-              type="text"
-              placeholder="e.g. Sunrise Shelter"
-              value={shelterName}
-              onChange={(e) => setShelterName(e.target.value)}
-            />
+      <section className="hero" aria-label="Open needs map">
+        <div className="hero__bar">
+          <h2>Open needs map</h2>
+          <div className="map-legend">
+            <span className="map-legend__label">Cold</span>
+            <span className="map-legend__bar" aria-hidden="true" />
+            <span className="map-legend__label">Mild</span>
           </div>
-          <div className="field">
-            <label htmlFor="area">Delivery area</label>
-            <input
-              id="area"
-              type="text"
-              placeholder="e.g. Downtown"
-              value={area}
-              onChange={(e) => setArea(e.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="description">What is needed?</label>
-            <textarea
-              id="description"
-              placeholder="e.g. 5 blankets needed for the night shelter"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
-          <div className="field">
-            <label>Delivery location (tap map)</label>
-            <MapPicker lat={lat ?? undefined} lon={lon ?? undefined} onSelect={handleMapSelect} height={280} />
-            {lat !== null && lon !== null && (
-              <p className="hint" style={{ marginTop: 8, fontSize: "0.8rem", color: "#666" }}>
-                Selected: {lat.toFixed(6)}, {lon.toFixed(6)}
-              </p>
-            )}
-          </div>
-          <button className="btn-primary" type="submit" disabled={posting}>
-            {posting ? "Posting…" : "Post need"}
-          </button>
-        </form>
+        </div>
+        <MapView
+          bundles={openNeeds}
+          onClaim={handleClaim}
+          volunteerName={volunteerName}
+          busyId={busyId}
+        />
       </section>
 
-      <nav className="tabs" aria-label="Bundle status">
-        {TABS.map((t) => (
-          <button
-            key={t.status}
-            type="button"
-            className={`tab${tab === t.status ? " active" : ""}`}
-            aria-pressed={tab === t.status}
-            onClick={() => {
-              setNotice(null);
-              setTab(t.status);
-            }}
-          >
-            {t.label}
-          </button>
-        ))}
-      </nav>
+      <div className="dashboard">
+        <div className="dashboard__side">
+          <section className="panel">
+            <h2>Your volunteer name</h2>
+            <div className="field">
+              <label htmlFor="volunteer">Name used to claim and deliver</label>
+              <input
+                id="volunteer"
+                type="text"
+                placeholder="e.g. Asha"
+                value={volunteerName}
+                onChange={(e) => updateVolunteerName(e.target.value)}
+                autoComplete="name"
+              />
+            </div>
+          </section>
 
-      {loading && <p className="status-line">Loading bundles…</p>}
-      {listError && (
-        <p className="notice notice-error" role="alert">
-          Could not load bundles: {listError}
-        </p>
-      )}
-      {!loading && !listError && displayBundles.length === 0 && (
-        <div className="empty">
-          {tab === "OPEN"
-            ? "No open bundles right now. Post the first need above."
-            : tab === "CLAIMED"
-            ? "No bundles are in transit yet."
-            : "Nothing delivered yet — be the first!"}
-        </div>
-      )}
-
-      {tab === "OPEN" && openBundles.length > 0 && (
-        <div className="panel" style={{ marginTop: 16 }}>
-          <h3 style={{ marginBottom: 12 }}>Open needs map</h3>
-          <MapView
-            bundles={openBundles}
-            onClaim={handleClaim}
-            volunteerName={volunteerName}
-            busyId={busyId}
-          />
-        </div>
-      )}
-
-      <ul className="list">
-        {displayBundles.map((b) => (
-          <li key={b.id} className="bundle">
-            <div className="bundle-top">
-              <div>
-                <h3>{b.shelterName}</h3>
-                <p className="area">{b.area}</p>
+          <section className="panel">
+            <h2>Post a need</h2>
+            <form onSubmit={handlePost} noValidate>
+              <div className="field">
+                <label htmlFor="shelter">Shelter name</label>
+                <input
+                  id="shelter"
+                  type="text"
+                  placeholder="e.g. Sunrise Shelter"
+                  value={shelterName}
+                  onChange={(e) => setShelterName(e.target.value)}
+                />
               </div>
-              <span className={BADGE_CLASS[b.status] ?? "badge badge-open"}>{b.status}</span>
-            </div>
-            <p className="description">{b.description}</p>
-            {b.lat !== undefined && b.lon !== undefined && (
-              <p className="meta" style={{ fontSize: "0.75rem", color: "#666" }}>
-                Location: {b.lat.toFixed(6)}, {b.lon.toFixed(6)}
-              </p>
-            )}
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-              <TempBadge temp={b.minTempC} />
-              <p className="meta">Posted {formatCreatedAt(b.createdAt)}</p>
-            </div>
-            {b.claimedBy && <p className="claimed-by">Claimed by {b.claimedBy}</p>}
-            <div className="bundle-actions">
-              {b.status === "OPEN" && (
-                <>
-                  <p className="hint">Claim with your name: {volunteerName.trim() || "— set it above —"}</p>
-                  <button
-                    type="button"
-                    className="btn-claim"
-                    disabled={busyId === b.id}
-                    onClick={() => void handleClaim(b)}
-                  >
-                    {busyId === b.id ? "Claiming…" : "Claim bundle"}
-                  </button>
-                </>
-              )}
-              {b.status === "CLAIMED" && (
-                <>
+              <div className="field">
+                <label htmlFor="area">Delivery area</label>
+                <input
+                  id="area"
+                  type="text"
+                  placeholder="e.g. Downtown"
+                  value={area}
+                  onChange={(e) => setArea(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="description">What is needed?</label>
+                <textarea
+                  id="description"
+                  placeholder="e.g. 5 blankets needed for the night shelter"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label>Delivery location (tap map)</label>
+                <MapPicker lat={lat ?? undefined} lon={lon ?? undefined} onSelect={handleMapSelect} />
+                {lat !== null && lon !== null && (
                   <p className="hint">
-                    Delivering as: {volunteerName.trim() || "— set it above —"}
-                    {b.claimedBy ? ` (claimer: ${b.claimedBy})` : ""}
+                    Selected: {lat.toFixed(6)}, {lon.toFixed(6)}
                   </p>
-                  <div className="button-row">
-                    <button
-                      type="button"
-                      className="btn-deliver"
-                      disabled={busyId === b.id}
-                      onClick={() => void handleDeliver(b)}
+                )}
+              </div>
+              <div className="form-actions">
+                <button className="btn-primary" type="submit" disabled={posting}>
+                  {posting ? "Posting…" : "Post need"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+
+        <div className="dashboard__main">
+
+          <nav className="tabs" aria-label="Bundle status">
+            {TABS.map((t) => (
+              <button
+                key={t.status}
+                type="button"
+                className={`tab${tab === t.status ? " active" : ""}`}
+                aria-pressed={tab === t.status}
+                onClick={() => {
+                  setNotice(null);
+                  setTab(t.status);
+                }}
+              >
+                {t.label}
+              </button>
+            ))}
+          </nav>
+
+          {tab === "OPEN" && featured && (
+            <article className="featured" aria-label="Most urgent tonight">
+              <div className="featured__top">
+                <span className="featured__eyebrow">Most urgent tonight</span>
+                <span className="badge badge-open">OPEN</span>
+              </div>
+              <div className="featured__grid">
+                <div className="featured__info">
+                  <h3>{featured.shelterName}</h3>
+                  <p className="area">{featured.area}</p>
+                  <p className="description">{featured.description}</p>
+                </div>
+                <div
+                  className="featured__temp"
+                  style={{
+                    background: `${getTempColor(featured.minTempC)}1a`,
+                    borderColor: `${getTempColor(featured.minTempC)}59`,
+                  }}
+                >
+                  <span className="featured__temp-row">
+                    <span
+                      className="featured__value"
+                      style={{ color: getTempColor(featured.minTempC) }}
                     >
-                      {busyId === b.id ? "Saving…" : "Mark delivered"}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-release"
-                      disabled={busyId === b.id}
-                      onClick={() => void handleRelease(b)}
+                      {featured.minTempC!.toFixed(1)}
+                    </span>
+                    <span
+                      className="featured__unit"
+                      style={{ color: getTempColor(featured.minTempC) }}
                     >
-                      {busyId === b.id ? "Saving…" : "Can't deliver"}
-                    </button>
-                  </div>
-                </>
-              )}
+                      °C
+                    </span>
+                  </span>
+                  <span className="featured__caption">tonight's low</span>
+                </div>
+              </div>
+              <div className="featured__actions">
+                <p className="hint">
+                  Claim with your name: {volunteerName.trim() || "— set it above —"}
+                </p>
+                <button
+                  type="button"
+                  className="btn-claim"
+                  disabled={busyId === featured.id}
+                  onClick={() => void handleClaim(featured)}
+                >
+                  {busyId === featured.id ? "Claiming…" : "Claim bundle"}
+                </button>
+              </div>
+            </article>
+          )}
+
+          {loading && <p className="status-line">Loading bundles…</p>}
+          {listError && (
+            <p className="notice notice-error" role="alert">
+              Could not load bundles: {listError}
+            </p>
+          )}
+          {!loading && !listError && displayBundles.length === 0 && (
+            <div className="empty">
+              {tab === "OPEN"
+                ? "No open bundles right now. Post the first need above."
+                : tab === "CLAIMED"
+                ? "No bundles are in transit yet."
+                : "Nothing delivered yet — be the first!"}
             </div>
-          </li>
-        ))}
-      </ul>
-    </>
+          )}
+
+          <ul className="list">
+            {displayBundles.map((b) => {
+              const tempColor = getTempColor(b.minTempC);
+              return (
+                <li
+                  key={b.id}
+                  className="bundle"
+                  style={{
+                    borderLeftColor:
+                      b.minTempC !== undefined ? tempColor : "var(--line-strong)",
+                  }}
+                >
+                  <div className="bundle-top">
+                    <div className="bundle-heading">
+                      <h3>{b.shelterName}</h3>
+                      <p className="area">{b.area}</p>
+                    </div>
+                    <span className={BADGE_CLASS[b.status] ?? "badge badge-open"}>{b.status}</span>
+                  </div>
+                  {b.minTempC !== undefined && (
+                    <div
+                      className="temp-big"
+                      style={{ background: `${tempColor}14`, borderColor: `${tempColor}59` }}
+                    >
+                      <span className="temp-big__value" style={{ color: tempColor }}>
+                        {b.minTempC.toFixed(1)}°C
+                      </span>
+                      <span className="temp-big__caption">tonight's low</span>
+                    </div>
+                  )}
+                  <p className="description">{b.description}</p>
+                  <div className="meta-row">
+                    {b.lat !== undefined && b.lon !== undefined && (
+                      <span className="coords">
+                        Location: {b.lat.toFixed(6)}, {b.lon.toFixed(6)}
+                      </span>
+                    )}
+                    <span className="posted">Posted {formatCreatedAt(b.createdAt)}</span>
+                  </div>
+                  {b.claimedBy && <p className="claimed-by">Claimed by {b.claimedBy}</p>}
+                  <div className="bundle-actions">
+                    {b.status === "OPEN" && (
+                      <>
+                        <p className="hint">
+                          Claim with your name: {volunteerName.trim() || "— set it above —"}
+                        </p>
+                        <button
+                          type="button"
+                          className="btn-claim"
+                          disabled={busyId === b.id}
+                          onClick={() => void handleClaim(b)}
+                        >
+                          {busyId === b.id ? "Claiming…" : "Claim bundle"}
+                        </button>
+                      </>
+                    )}
+                    {b.status === "CLAIMED" && (
+                      <>
+                        <p className="hint">
+                          Delivering as: {volunteerName.trim() || "— set it above —"}
+                          {b.claimedBy ? ` (claimer: ${b.claimedBy})` : ""}
+                        </p>
+                        <div className="button-row">
+                          <button
+                            type="button"
+                            className="btn-deliver"
+                            disabled={busyId === b.id}
+                            onClick={() => void handleDeliver(b)}
+                          >
+                            {busyId === b.id ? "Saving…" : "Mark delivered"}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-release"
+                            disabled={busyId === b.id}
+                            onClick={() => void handleRelease(b)}
+                          >
+                            {busyId === b.id ? "Saving…" : "Can't deliver"}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
     </main>
   );
 }
