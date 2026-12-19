@@ -313,6 +313,15 @@ export default function Home() {
     [tab, openBundles]
   );
 
+  const coldest = useMemo(() => {
+    let best: Bundle | undefined;
+    for (const b of openNeeds) {
+      if (typeof b.minTempC !== "number") continue;
+      if (!best || b.minTempC < best.minTempC!) best = b;
+    }
+    return best;
+  }, [openNeeds]);
+
   return (
     <main className="app">
       {notice && (
@@ -335,54 +344,54 @@ export default function Home() {
       <header className="site-header">
         <h1>WarmClaim</h1>
         <p className="tagline">Coldest places first</p>
-        <ol className="steps">
-          <li className="step">
-            <span className="step__num" aria-hidden="true">
-              1
-            </span>
-            <span className="step__text">
-              <strong>Post</strong>
-              <span className="step__desc"> — a shelter posts what it needs.</span>
-            </span>
-          </li>
-          <li className="step">
-            <span className="step__num" aria-hidden="true">
-              2
-            </span>
-            <span className="step__text">
-              <strong>Claim</strong>
-              <span className="step__desc"> — a volunteer claims an open bundle.</span>
-            </span>
-          </li>
-          <li className="step">
-            <span className="step__num" aria-hidden="true">
-              3
-            </span>
-            <span className="step__text">
-              <strong>Deliver</strong>
-              <span className="step__desc"> — the volunteer drops it off and marks it delivered.</span>
-            </span>
-          </li>
-        </ol>
       </header>
 
-      <section className="stats" aria-label="Live bundle totals">
-        <span className="stats-chip stats-chip--cold">
-          <strong>{stats ? stats.below5 : "…"}</strong>
-          {stats && stats.below5 === 1 ? "place" : "places"} below 5°C tonight
-        </span>
-        <span className="stats-chip">
-          <strong>{stats ? stats.open : "…"}</strong>
-          {stats && stats.open === 1 ? "need" : "needs"} open
-        </span>
-        <span className="stats-chip">
-          <strong>{stats ? stats.claimed : "…"}</strong>
-          {stats && stats.claimed === 1 ? "bundle" : "bundles"} claimed
-        </span>
-        <span className="stats-chip">
-          <strong>{stats ? stats.delivered : "…"}</strong>
-          {stats && stats.delivered === 1 ? "bundle" : "bundles"} delivered
-        </span>
+      <section className="headline" aria-label="Tonight's cold snapshot">
+        <h2 className="headline__title">
+          {stats === null
+            ? "Tonight, … places are below 5°C."
+            : stats.below5 === 0
+            ? "Tonight, no open needs are below 5°C."
+            : `Tonight, ${stats.below5} places are below 5°C.`}
+        </h2>
+        <p className="headline__sub">
+          Shelters post what they need. Volunteers claim it. Nobody gets the same one twice.
+        </p>
+      </section>
+
+      <section className="ticker" aria-label="Live bundle totals">
+        <div className="ticker__track">
+          {[0, 1].map((copy) => (
+            <div
+              key={copy}
+              className="ticker__group"
+              aria-hidden={copy === 1 ? "true" : undefined}
+            >
+              <span className="stats-chip stats-chip--cold">
+                <strong>
+                  {coldest && coldest.minTempC !== undefined
+                    ? `${coldest.minTempC.toFixed(1)}°C`
+                    : "—"}
+                </strong>
+                {coldest
+                  ? `coldest open need · ${coldest.shelterName}`
+                  : "coldest open need"}
+              </span>
+              <span className="stats-chip">
+                <strong>{stats ? stats.open : "…"}</strong>
+                {stats && stats.open === 1 ? "need" : "needs"} open
+              </span>
+              <span className="stats-chip">
+                <strong>{stats ? stats.claimed : "…"}</strong>
+                {stats && stats.claimed === 1 ? "bundle" : "bundles"} claimed
+              </span>
+              <span className="stats-chip">
+                <strong>{stats ? stats.delivered : "…"}</strong>
+                {stats && stats.delivered === 1 ? "bundle" : "bundles"} delivered
+              </span>
+            </div>
+          ))}
+        </div>
       </section>
 
       <section className="hero" aria-label="Open needs map">
