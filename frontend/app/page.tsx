@@ -422,7 +422,6 @@ export default function Home() {
               <input
                 id="volunteer"
                 type="text"
-                placeholder="e.g. Soovam"
                 value={volunteerName}
                 onChange={(e) => updateVolunteerName(e.target.value)}
                 autoComplete="name"
@@ -439,7 +438,6 @@ export default function Home() {
                 <input
                   id="shelter"
                   type="text"
-                  placeholder="e.g. Sunrise Shelter"
                   value={shelterName}
                   onChange={(e) => setShelterName(e.target.value)}
                 />
@@ -449,7 +447,6 @@ export default function Home() {
                 <input
                   id="area"
                   type="text"
-                  placeholder="e.g. Downtown"
                   value={area}
                   onChange={(e) => setArea(e.target.value)}
                 />
@@ -458,7 +455,6 @@ export default function Home() {
                 <label htmlFor="description">What is needed?</label>
                 <textarea
                   id="description"
-                  placeholder="e.g. 5 blankets needed for the night shelter"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                 />

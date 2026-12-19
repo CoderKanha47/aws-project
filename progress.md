@@ -243,3 +243,16 @@ px tsc --noEmit), build succeeded cleanly.
 pm run build -> Compiled successfully, static /).
 - Files changed: rontend/app/page.tsx, progress.md.
 - Next: none.
+
+### [Fri Dec 18 2026 12:00] [Builder / MiMo] Step: Remove placeholder texts
+- Objective: Search entire project and remove all placeholder texts; do not sync to S3; update logbook, verify production build, and commit.
+- Done:
+  - Searched project for all placeholder texts across input and textarea elements.
+  - Removed placeholder attributes from volunteer name, shelter name, area, and description fields in frontend/app/page.tsx.
+  - Verified production build and TypeScript check with 
+pm run build (succeeded with static export).
+- Result: PASS
+- Proof: 
+pm run build -> Compiled successfully, static /, 0 errors.
+- Files changed: rontend/app/page.tsx, progress.md.
+- Next: none.
