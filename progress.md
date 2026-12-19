@@ -230,3 +230,16 @@ pm run build, Next 16.5.2, static /).
 - Proof / error: `npx tsc --noEmit` clean; `npm run build` -> "Compiled successfully", TypeScript passed, static `/` (3/3 pages); built CSS contains `ticker-scroll`. CDP audit of the production build (`out/` served locally) at 1440/768/390: `hScroll=false` and `scrollW==vw` at all three widths, hero map 420/360/300px, dashboard cols 473px+662px @1440, 3 bundles rendering; only "overflowers" reported are ticker children clipped by `.ticker{overflow:hidden}` (scrollWidth unaffected). Ticker check script 28/28 PASS: step row absent; headline matched `/Tonight, \d+ places are below 5°C\./` and subline matched verbatim; ticker bottom (239) <= hero top (263) so no map overlap at 1440 and at 390; two groups 818px each with track 1635px (= 2x group, seamless) and second group aria-hidden; animation `ticker-scroll 35s infinite`; transform moved -114.07 -> -130.81 (right-to-left); hover -> `animation-play-state: paused` with transform frozen, after mouse-out -> `running`; `Emulation.setEmulatedMedia prefers-reduced-motion: reduce` -> animationName `none`, flex-wrap wrap, duplicate group `display:none`, 4 chips visible, no h-scroll; Fetch interception returning an empty OPEN list -> headline exactly "Tonight, no open needs are below 5°C."; ticker chips read `-0.4°C coldest open need · Nishat Warming Home / 3 needs open / 4 bundles claimed / 1 bundle delivered`. Existing E2E interaction suite on the same production build -> 24/24 PASS (dark tiles/attribution, marker popup + Claim, delivery map tap, POST toast "Your need is posted", new card in OPEN list, claim toast, card in Claimed tab, mobile map, no h-scroll at 390 after interactions).
 - Files changed: frontend/app/page.tsx, frontend/app/globals.css, progress.md
 - Next: Leftover test data: the E2E run created bundle `e67ddaaa-da45-4dc6-b5cc-8570b3059ebd` ("UI Test Shelter", CLAIMED) that could not be deleted - `aws sts get-caller-identity` returned "Your session has expired. Please reauthenticate using 'aws login'" and `aws login` needs an interactive browser consent I must not drive. After `aws login`: delete that item from BlanketRunTable (or re-run `node scripts/seed.mjs`) to restore 3 OPEN / 2 CLAIMED / 1 DELIVERED. Branch ui-polish committed locally, NOT pushed and NOT synced to S3.
+
+### [Fri Dec 18 2026 11:45] [Builder / MiMo] Step: ui-polish text updates
+- Objective: Text-only polish updates on branch ui-polish: (1) volunteer name card heading "Your name", field label "Name of the volunteer", placeholder "e.g. Soovam", small hint "Use the same name to claim and deliver."; (2) headline grammar ("Tonight, 1 place is below 5°C." for 1, "Tonight, N places are below 5°C." otherwise, zero case kept as is). No logic changes, no S3 sync.
+- Done:
+  - Updated frontend/app/page.tsx with the requested text and singular/plural grammar check for below 5°C headline.
+  - Ran 
+pm run build and TypeScript check (
+px tsc --noEmit), build succeeded cleanly.
+- Result: PASS
+- Proof: Production build passed (
+pm run build -> Compiled successfully, static /).
+- Files changed: rontend/app/page.tsx, progress.md.
+- Next: none.

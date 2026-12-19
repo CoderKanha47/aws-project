@@ -352,6 +352,8 @@ export default function Home() {
             ? "Tonight, … places are below 5°C."
             : stats.below5 === 0
             ? "Tonight, no open needs are below 5°C."
+            : stats.below5 === 1
+            ? "Tonight, 1 place is below 5°C."
             : `Tonight, ${stats.below5} places are below 5°C.`}
         </h2>
         <p className="headline__sub">
@@ -414,17 +416,18 @@ export default function Home() {
       <div className="dashboard">
         <div className="dashboard__side">
           <section className="panel">
-            <h2>Your volunteer name</h2>
+            <h2>Your name</h2>
             <div className="field">
-              <label htmlFor="volunteer">Name used to claim and deliver</label>
+              <label htmlFor="volunteer">Name of the volunteer</label>
               <input
                 id="volunteer"
                 type="text"
-                placeholder="e.g. Asha"
+                placeholder="e.g. Soovam"
                 value={volunteerName}
                 onChange={(e) => updateVolunteerName(e.target.value)}
                 autoComplete="name"
               />
+              <p className="hint">Use the same name to claim and deliver.</p>
             </div>
           </section>
 
