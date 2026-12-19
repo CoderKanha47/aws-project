@@ -1,16 +1,17 @@
-# Demo Script — Blanket Run (Under 3 Minutes)
+# Demo Script — WarmClaim (Under 3 Minutes)
 
 **Target length**: 2:30–2:45  
 **Record on**: Two devices (phone + laptop, or two browser profiles)  
 **Live URLs**:  
 - Frontend: http://blanket-run-frontendbucket-dkvuezpy5ihm.s3-website.ap-south-1.amazonaws.com  
-- API: https://cxeaeieyd5.execute-api.ap-south-1.amazonaws.com
+- API: https://cxeaeieyd5.execute-api.ap-south-1.amazonaws.com  
+- Repository: https://github.com/CoderKanha47/aws-project
 
 ---
 
 ## 0:00–0:15 — Intro (Frontend)
 
-> **Narrator**: "Blanket Run — winter donation coordination. No accounts. No double-claims. Built on AWS Free Tier."
+> **Narrator**: "WarmClaim — winter donation coordination. No accounts. No double-claims. Built on AWS Free Tier."
 
 - Open the site on Device A (primary).
 - Show the header: "For shelters and winter donation volunteers..."
@@ -47,6 +48,7 @@
 **AWS on screen**: 
 - Network tab on Device B shows `POST /bundles/{id}/claim` → 409 Conflict.
 - Explain: "DynamoDB conditional write: `ConditionExpression: id = :id AND #status = :open`. Evaluated atomically. One wins, one gets 409."
+- Map data © Esri, HERE, Garmin, FAO, NOAA, USGS, © OpenStreetMap contributors
 
 ---
 
@@ -101,10 +103,9 @@
 
 ## 2:15–2:30 — Limitations & Close
 
-> **Narrator**: "No real authentication — names are self-declared. No maps, chat, or real-time sync. CloudFront was blocked by AWS account verification, so we use S3 website hosting (HTTP only). All code is open source."
+> **Narrator**: "No real authentication — names are self-declared. Public API with no rate limiting. No chat, notifications, or real-time sync. CloudFront was blocked by AWS account verification, so we use S3 website hosting (HTTP only). All code is open source."
 
 - Show GitHub repo URL.
-- "Built for Winter Hacks 2026. One feature that works beats five that almost do."
 
 ---
 
@@ -120,7 +121,6 @@
 ## What NOT to Show (Not Implemented / Cut)
 
 - Login / password screens
-- Map view
 - Chat / notifications
 - HTTPS / CloudFront (S3 website is HTTP)
 - Multi-region
